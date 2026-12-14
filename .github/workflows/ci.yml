@@ -93,7 +93,7 @@ jobs:
         run: npm run coverage
       # The upload-artifact action fails if the name contains slashes `/` or colons `:`.
       # This step creates a slugified version that will not contain these characters.
-      - uses: gacts/github-slug@c29c0ddd888a1703a6fc06c55a5f6ddd7beae490 # 1.3.6
+      - uses: gacts/github-slug@90cb2e060083838484af1bcaffe43131e7462d6d # 1.4.0
         id: slug
         with:
           to-slug: coverage-8.19.11
