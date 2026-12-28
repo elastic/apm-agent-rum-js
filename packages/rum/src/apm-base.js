@@ -122,7 +122,7 @@ export default class ApmBase {
           sendPageLoad()
         }
 
-        observePageVisibility(configService, transactionService)
+        observePageVisibility(configService, transactionService, flags)
         if (flags[EVENT_TARGET] && flags[CLICK]) {
           observePageClicks(transactionService)
         }

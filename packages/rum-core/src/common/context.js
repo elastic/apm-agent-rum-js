@@ -24,7 +24,7 @@
  */
 
 import { Url } from './url'
-import { PAGE_LOAD, PAGE_EXIT, NAVIGATION } from './constants'
+import { PAGE_LOAD, PAGE_EXIT, NAVIGATION, SOFT_NAVIGATION } from './constants'
 import { getServerTimingInfo, PERF, isPerfTimelineSupported } from './utils'
 
 const LEFT_SQUARE_BRACKET = 91 // [
@@ -187,7 +187,7 @@ export function addTransactionContext(
   const pageContext = getPageContext()
   let responseContext = {}
 
-  if (transaction.type === PAGE_EXIT) {
+  if (transaction.type === PAGE_EXIT || transaction.type === SOFT_NAVIGATION) {
     transaction.ensureContext()
     if (transaction.context.page && transaction.context.page.url) {
       pageContext.page.url = transaction.context.page.url

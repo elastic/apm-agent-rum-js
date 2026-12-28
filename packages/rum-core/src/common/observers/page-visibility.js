@@ -23,30 +23,54 @@
  *
  */
 
-import {
-  QUEUE_ADD_TRANSACTION,
-  QUEUE_FLUSH,
-  TRANSACTION_IGNORE
-} from '../constants'
+import { HISTORY, QUEUE_FLUSH } from '../constants'
 import { state } from '../../state'
-import { now } from '../utils'
+import { now, scheduleMicroTask } from '../utils'
 import { reportInp } from '../../performance-monitoring/metrics/inp/report'
+import { observeSoftNavigations } from '../../performance-monitoring/metrics/soft-navigation'
 
-/**
- * @param configService
- * @param transactionService
- */
-export function observePageVisibility(configService, transactionService) {
+export function observePageVisibility(
+  configService,
+  transactionService,
+  flags = {}
+) {
   if (document.visibilityState === 'hidden') {
     state.lastHiddenStart = 0
   }
 
-  const visibilityChangeHandler = () => {
-    if (document.visibilityState === 'hidden') {
-      onPageHidden(configService, transactionService)
+  const softNavigations =
+    flags[HISTORY] && observeSoftNavigations(transactionService)
+  let flushPending = false
+
+  function flush() {
+    configService.dispatchEvent(QUEUE_FLUSH)
+    state.lastHiddenStart = now()
+    flushPending = false
+  }
+
+  const pageHideHandler = () => {
+    if (flushPending) {
+      return
+    }
+    const softTr = softNavigations && softNavigations.flush()
+    const inpTr = reportInp(transactionService)
+    const tr = transactionService.getCurrentTransaction()
+    if (tr) tr.end()
+
+    // End handlers queue transactions in microtasks. Flush after those jobs
+    // even when an ignored transaction or a standalone span queues nothing.
+    if (softTr || inpTr || tr) {
+      flushPending = true
+      scheduleMicroTask(flush)
+    } else {
+      flush()
     }
   }
-  const pageHideHandler = () => onPageHidden(configService, transactionService)
+  const visibilityChangeHandler = () => {
+    if (document.visibilityState === 'hidden') {
+      pageHideHandler()
+    }
+  }
 
   // visibilitychange and pagehide listeners are added to window and in the
   // capture phase because it executes before the target or bubble phases,
@@ -65,74 +89,14 @@ export function observePageVisibility(configService, transactionService) {
   window.addEventListener('pagehide', pageHideHandler, useCapture)
 
   return () => {
+    if (softNavigations) {
+      softNavigations.stop()
+    }
     window.removeEventListener(
       'visibilitychange',
       visibilityChangeHandler,
       useCapture
     )
     window.removeEventListener('pagehide', pageHideHandler, useCapture)
-  }
-}
-
-/**
- * Executes when page becomes hidden
- * @param configService
- * @param transactionService
- */
-function onPageHidden(configService, transactionService) {
-  const inpTr = reportInp(transactionService)
-  // we don't want to flush the queue for every transaction that is ended when page becomes hidden
-  // as transaction ends are scheduled async as microtasks(promise),
-  // so we are coordinating the flushing process
-  if (inpTr) {
-    const unobserve = configService.observeEvent(QUEUE_ADD_TRANSACTION, () => {
-      // At this point the INP transaction is in the queue
-      // so let's end the managed transaction if any and flush
-      endManagedTransaction(configService, transactionService)
-      unobserve()
-    })
-  } else {
-    // In the absence of INP transaction
-    // let's just end the managed transaction if any and flush
-    endManagedTransaction(configService, transactionService)
-  }
-}
-
-// Ends an ongoing managed transaction if any and flushes the events queue
-function endManagedTransaction(configService, transactionService) {
-  const tr = transactionService.getCurrentTransaction()
-  if (tr) {
-    // Make sure that we still update lastHiddenStart if the managed transaction
-    // ends up being discarded
-    const unobserveDiscard = configService.observeEvent(
-      TRANSACTION_IGNORE,
-      () => {
-        state.lastHiddenStart = now()
-
-        // unsubscribe listeners to execute it only once.
-        // otherwise in SPAs we might be finding situations where we would be executing
-        // this logic as many times as we observed to this event
-        unobserveDiscard()
-        unobserveQueueAdd()
-      }
-    )
-    const unobserveQueueAdd = configService.observeEvent(
-      QUEUE_ADD_TRANSACTION,
-      () => {
-        configService.dispatchEvent(QUEUE_FLUSH)
-        state.lastHiddenStart = now()
-
-        // unsubscribe listeners to execute it only once.
-        // otherwise in SPAs we might be finding situations where we would be executing
-        // this logic as many times as we observed to this event
-        unobserveQueueAdd()
-        unobserveDiscard()
-      }
-    )
-
-    tr.end()
-  } else {
-    configService.dispatchEvent(QUEUE_FLUSH)
-    state.lastHiddenStart = now()
   }
 }

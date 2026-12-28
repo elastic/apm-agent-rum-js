@@ -45,12 +45,7 @@ export const metrics = {
     start: Infinity,
     duration: 0
   },
-  cls: {
-    score: 0,
-    firstEntryTime: Number.NEGATIVE_INFINITY,
-    prevEntryTime: Number.NEGATIVE_INFINITY,
-    currentSessionScore: 0
-  },
+  cls: createClsState(),
   longtask: {
     count: 0,
     duration: 0,
@@ -184,6 +179,15 @@ export function calculateTotalBlockingTime(longtaskEntries) {
   })
 }
 
+export function createClsState() {
+  return {
+    score: 0,
+    firstEntryTime: Number.NEGATIVE_INFINITY,
+    prevEntryTime: Number.NEGATIVE_INFINITY,
+    currentSessionScore: 0
+  }
+}
+
 /**
  * Calculates Cumulative Layout Shift through the max-session-gap1s-limit5s technique using
  * 'layout-shift' entries captured through PerformanceObserver.
@@ -191,24 +195,21 @@ export function calculateTotalBlockingTime(longtaskEntries) {
  * https://web.dev/evolving-cls/
  *
  */
-export function calculateCumulativeLayoutShift(clsEntries) {
+export function calculateCumulativeLayoutShift(clsEntries, cls = metrics.cls) {
   clsEntries.forEach(entry => {
     // Only add the layout shift events without recent user input
     if (!entry.hadRecentInput && entry.value) {
       const shouldCreateNewSession =
-        entry.startTime - metrics.cls.firstEntryTime > 5000 ||
-        entry.startTime - metrics.cls.prevEntryTime > 1000
+        entry.startTime - cls.firstEntryTime > 5000 ||
+        entry.startTime - cls.prevEntryTime > 1000
       if (shouldCreateNewSession) {
-        metrics.cls.firstEntryTime = entry.startTime
-        metrics.cls.currentSessionScore = 0
+        cls.firstEntryTime = entry.startTime
+        cls.currentSessionScore = 0
       }
 
-      metrics.cls.prevEntryTime = entry.startTime
-      metrics.cls.currentSessionScore += entry.value
-      metrics.cls.score = Math.max(
-        metrics.cls.score,
-        metrics.cls.currentSessionScore
-      )
+      cls.prevEntryTime = entry.startTime
+      cls.currentSessionScore += entry.value
+      cls.score = Math.max(cls.score, cls.currentSessionScore)
     }
   })
 }
@@ -232,8 +233,8 @@ export function captureObserverEntries(list, { isHardNavigation, trStart }) {
     marks: {}
   }
   /**
-   * Web vitals including CLS, FID, LCP and other paint metrics are only
-   * available for hard navigation
+   * Soft navigation vitals have their own observer because they can
+   * arrive after the corresponding route-change transaction ends.
    */
   if (!isHardNavigation) {
     return result
@@ -343,6 +344,7 @@ export class PerfEntryRecorder {
        *   buffered flag (https://w3c.github.io/performance-timeline/#observe-method)
        */
       this.po.observe({ type, ...options })
+      return true
     } catch (_) {
       /**
        * Even though we check supportedEntryTypes before starting the observer,

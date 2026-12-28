@@ -141,6 +141,8 @@ const LONG_TASK = 'longtask'
 const PAINT = 'paint'
 const MEASURE = 'measure'
 const NAVIGATION = 'navigation'
+const SOFT_NAVIGATION = 'soft-navigation'
+const INTERACTION_CONTENTFUL_PAINT = 'interaction-contentful-paint'
 const RESOURCE = 'resource'
 const FIRST_CONTENTFUL_PAINT = 'first-contentful-paint'
 const LARGEST_CONTENTFUL_PAINT = 'largest-contentful-paint'
@@ -219,6 +221,8 @@ export {
   PAINT,
   MEASURE,
   NAVIGATION,
+  SOFT_NAVIGATION,
+  INTERACTION_CONTENTFUL_PAINT,
   RESOURCE,
   FIRST_CONTENTFUL_PAINT,
   LARGEST_CONTENTFUL_PAINT,

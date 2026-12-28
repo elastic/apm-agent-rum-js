@@ -38,7 +38,7 @@ export function reportInp(transactionService) {
     // INP should be anchored to the page that the user "hard navigated to"
     // the main reason for this is that the UX dasboard page only allows to filter those urls
     // with a page-load transaction associated.
-    // we will revisit this logic once soft navigations start reporting Web vitals metrics
+    // Soft navigation transactions report their own INP separately.
     const navigations = performance.getEntriesByType('navigation')
     // We should always be expecting to receive one entry.
     if (navigations.length > 0) {

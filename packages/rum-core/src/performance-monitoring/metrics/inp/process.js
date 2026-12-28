@@ -28,7 +28,11 @@ import { isPerfInteractionCountSupported } from '../../../common/utils'
 import { PerfEntryRecorder } from '../metrics'
 
 // Threshold recommended by Google
-const INP_THRESHOLD = 40
+export const INP_THRESHOLD = 40
+
+// Chromium increments interaction IDs by seven, including interactions
+// below the Event Timing duration threshold.
+export const INTERACTION_ID_STEP = 7
 
 // The Google guideline is just to track the 10 longest interactions as INP candidates
 const MAX_INTERACTIONS_TO_CONSIDER = 10
@@ -103,14 +107,17 @@ export function processUserInteractions(list) {
   })
 }
 
-export function calculateInp() {
-  if (inpState.longestInteractions.length === 0) {
+export function calculateInp(
+  interactions = inpState.longestInteractions,
+  count = interactionCount()
+) {
+  if (interactions.length === 0) {
     /**
      * The PerformanceObserver doesn't report all interactions because of the durationThreshold limit.
      * Despite so, if the interactionCount is greater than 0, we should report 0
      * which is the number/placeholder that Google has chosen as a way to convey that users had a good user experience.
      */
-    if (interactionCount() > 0) {
+    if (count > 0) {
       return 0
     }
 
@@ -126,12 +133,10 @@ export function calculateInp() {
    * just because it received more interactions for an arbitrary reason.
    */
   const interactionIndex = Math.min(
-    inpState.longestInteractions.length - 1,
-    Math.floor(interactionCount() / 50)
+    interactions.length - 1,
+    Math.floor(count / 50)
   )
-  const inp = inpState.longestInteractions[interactionIndex].duration
-
-  return inp
+  return interactions[interactionIndex].duration
 }
 
 export function interactionCount() {
@@ -159,12 +164,16 @@ function storeUserInteraction(entry) {
     return
   }
 
+  updateInteraction(inpState.longestInteractions, entry)
+}
+
+export function updateInteraction(interactions, entry) {
   /**
    * different entries can share the same interactionId
    * Please see the EventTiming spec for more details about
    * the algorithm: https://www.w3.org/TR/event-timing/#sec-computing-interactionid
    */
-  const filteredInteraction = inpState.longestInteractions.filter(
+  const filteredInteraction = interactions.filter(
     interaction => interaction.id === entry.interactionId
   )
   if (filteredInteraction.length > 0) {
@@ -175,15 +184,15 @@ function storeUserInteraction(entry) {
       entry.duration
     )
   } else {
-    inpState.longestInteractions.push({
+    interactions.push({
       id: entry.interactionId,
       duration: entry.duration
     })
   }
 
   // Sort the interactions to keep the slowest interactions at the end and keep only the max interactions
-  inpState.longestInteractions.sort((a, b) => b.duration - a.duration)
-  inpState.longestInteractions.splice(MAX_INTERACTIONS_TO_CONSIDER)
+  interactions.sort((a, b) => b.duration - a.duration)
+  interactions.splice(MAX_INTERACTIONS_TO_CONSIDER)
 }
 
 /**
@@ -239,5 +248,7 @@ function updateInteractionCount(entry) {
    * mainly because PerformanceObserver doesn't report all interactions.
    */
   inpState.interactionCount =
-    (inpState.maxInteractionId - inpState.minInteractionId) / 7 + 1
+    (inpState.maxInteractionId - inpState.minInteractionId) /
+      INTERACTION_ID_STEP +
+    1
 }

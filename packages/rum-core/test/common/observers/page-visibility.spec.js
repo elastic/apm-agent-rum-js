@@ -31,7 +31,8 @@ import {
   TRANSACTION_SERVICE,
   CONFIG_SERVICE,
   PERFORMANCE_MONITORING,
-  TEMPORARY_TYPE
+  QUEUE_ADD_TRANSACTION,
+  TRANSACTION_IGNORE
 } from '../../../src/common/constants'
 import * as utils from '../../../src/common/utils'
 import {
@@ -59,6 +60,8 @@ describe('observePageVisibility', () => {
   let originalLastHiddenStart
 
   beforeEach(() => {
+    originalLastHiddenStart = state.lastHiddenStart
+    state.lastHiddenStart = -1
     serviceFactory = createServiceFactory()
     configService = serviceFactory.getService(CONFIG_SERVICE)
     transactionService = serviceFactory.getService(TRANSACTION_SERVICE)
@@ -163,91 +166,62 @@ describe('observePageVisibility', () => {
         function createTransaction() {
           const transaction = transactionService.startTransaction(
             'test-tr',
-            'test-type'
+            'test-type',
+            { managed: true, startTime: 1 }
           )
 
-          let span = transaction.startSpan('test span', 'test span type', {
-            startTime: 0
+          const span = transaction.startSpan('test span', 'test span type', {
+            startTime: 10
           })
           span.end(100)
 
           return transaction
         }
 
-        it('should end the transaction', () => {
+        it('should end the transaction', async () => {
           const transaction = createTransaction()
-          const endTransactionSpy = spyOn(transaction, 'end')
-          spyOn(transactionService, 'getCurrentTransaction').and.returnValue(
-            transaction
-          )
+          const endTransactionSpy = spyOn(transaction, 'end').and.callThrough()
 
           unobservePageVisibility = observePageVisibility(
             configService,
             transactionService
           )
           hidePageSynthetically(eventName)
+          await Promise.resolve()
 
           expect(endTransactionSpy).toHaveBeenCalledTimes(1)
         })
-
-        describe('event listeners', () => {
-          ;[
-            {
-              name: 'should fire when transaction is added to the queue',
-              createTransaction,
-              customAssertions: ({ dispatchEventSpy }) => {
-                // should dispatch the QUEUE_FLUSH event
-                expect(dispatchEventSpy).toHaveBeenCalledWith(QUEUE_FLUSH)
-              }
-            },
-            {
-              name: 'should fire when transaction is discarded',
-              createTransaction: () => {
-                const tr = createTransaction()
-                // make sure transaction will be discarded
-                tr.type = TEMPORARY_TYPE
-
-                return tr
-              },
-              customAssertions: utils.noop
+        ;[QUEUE_ADD_TRANSACTION, TRANSACTION_IGNORE].forEach(event => {
+          it(`flushes once after ${event} without leaving listeners`, async () => {
+            spyOnFunction(utils, 'now').and.returnValue(150)
+            if (event === TRANSACTION_IGNORE) {
+              configService.setConfig({ ignoreTransactions: ['test-tr'] })
             }
-          ].forEach(({ name, createTransaction, customAssertions }) => {
-            it(`${name}`, async () => {
-              // Arrange
-              const anyTime = 1234567834
-              spyOnFunction(utils, 'now').and.returnValue(anyTime)
-              const unobserveSpy = jasmine.createSpy()
-              const observeEvent = configService.observeEvent.bind(
-                configService
-              )
-              spyOn(configService, 'observeEvent').and.callFake((name, fn) => {
-                observeEvent(name, fn)
-                return unobserveSpy
-              })
-              const transaction = createTransaction()
-              const dispatchEventSpy = spyOn(
-                configService,
-                'dispatchEvent'
-              ).and.callThrough()
-              spyOn(
-                transactionService,
-                'getCurrentTransaction'
-              ).and.returnValue(transaction)
-              startsPerformanceMonitoring()
+            startsPerformanceMonitoring()
+            createTransaction()
+            const dispatch = spyOn(
+              configService,
+              'dispatchEvent'
+            ).and.callThrough()
+            unobservePageVisibility = observePageVisibility(
+              configService,
+              transactionService
+            )
 
-              // Act
-              unobservePageVisibility = observePageVisibility(
-                configService,
-                transactionService
-              )
-              hidePageSynthetically(eventName)
-              await waitFor(() => dispatchEventSpy.calls.any())
+            hidePageSynthetically(eventName)
+            await Promise.resolve()
 
-              // Assert
-              customAssertions({ dispatchEventSpy })
-              expect(unobserveSpy).toHaveBeenCalledTimes(2)
-              expect(state.lastHiddenStart).toBe(anyTime)
-            })
+            expect(dispatch.calls.allArgs().map(args => args[0])).toEqual([
+              event,
+              QUEUE_FLUSH
+            ])
+            expect(
+              configService.events.observers[QUEUE_ADD_TRANSACTION] || []
+            ).toEqual([])
+            expect(
+              configService.events.observers[TRANSACTION_IGNORE] || []
+            ).toEqual([])
+            expect(state.lastHiddenStart).toBe(150)
           })
         })
       })
