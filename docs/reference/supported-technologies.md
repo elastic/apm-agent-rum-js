@@ -90,6 +90,12 @@ The transaction name can be influenced either by using the `name` or preferably 
 
 All history `pushState` events will be captured as transactions. Most of these transactions can be enhanced by using framework specific integrations. For all unsupported frameworks/libraries, you can instrument the application by creating [custom transactions](/reference/custom-transactions.md) and custom spans with the [span API](/reference/agent-api.md#apm-start-span).
 
+When history instrumentation is enabled and the browser reports [soft navigations](https://developer.chrome.com/docs/web-platform/soft-navigations), the agent also records a `soft-navigation` transaction for each detected navigation. The agent reports it when the next soft navigation starts or the page becomes hidden. Its page URL is the destination of the navigation, even if the URL has since changed.
+
+The `firstContentfulPaint` and `largestContentfulPaint` agent marks measure milliseconds from the interaction that started the navigation. The transaction duration covers the latest of these paints. The agent records layout shifts in `experience.cls` and interaction latency in the `inp_value` label for that visit. The original `page-load` marks and page-wide `page-exit` INP remain separate.
+
+If the agent starts after a soft navigation, it uses the interaction IDs of consecutive navigations to estimate the visit's interaction count. If the page becomes hidden before the next navigation, the agent omits INP for that buffered visit.
+
 
 ## Frameworks [frameworks]
 

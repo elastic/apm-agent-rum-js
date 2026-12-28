@@ -241,7 +241,9 @@ class TransactionService {
      * get notified only when transaction is happening instead of observing
      * all the time
      */
-    this.recorder.stop()
+    if (tr === this.currentTransaction) {
+      this.recorder.stop()
+    }
 
     /**
      * Capturing it here before scheduling the transaction end
