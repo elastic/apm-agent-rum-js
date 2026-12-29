@@ -657,6 +657,28 @@ describe('ApmServer', function () {
     })
   }
 
+  if (typeof CompressionStream === 'function') {
+    it('should send the original payload when reading the compressed blob fails', async () => {
+      const payload = '{"transaction":{}}\n'
+      const beforeSend = () => true
+      configService.setConfig({ apmRequest: beforeSend })
+      spyOn(Response.prototype, 'blob').and.rejectWith(new Error('Read failed'))
+      spyOn(apmServer, '_makeHttpRequest').and.resolveTo({
+        responseText: 'success'
+      })
+
+      const response = await apmServer._postJson('/test', payload)
+
+      expect(response).toBe('success')
+      expect(apmServer._makeHttpRequest).toHaveBeenCalledTimes(1)
+      expect(apmServer._makeHttpRequest).toHaveBeenCalledWith('POST', '/test', {
+        payload,
+        headers: { 'Content-Type': 'application/x-ndjson' },
+        beforeSend
+      })
+    })
+  }
+
   describeIf(
     '7.5+',
     () => {
