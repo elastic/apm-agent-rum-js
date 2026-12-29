@@ -349,9 +349,11 @@ export function compressPayload(params, type = 'gzip') {
      * Response accepts a readable stream as input and reads its to completion
      * to generate the Blob content
      */
-    return new Response(compressedStream).blob().then(payload => {
-      headers['Content-Encoding'] = type
-      return resolve({ payload, headers, beforeSend })
-    })
+    resolve(
+      new Response(compressedStream).blob().then(payload => {
+        headers['Content-Encoding'] = type
+        return { payload, headers, beforeSend }
+      })
+    )
   })
 }

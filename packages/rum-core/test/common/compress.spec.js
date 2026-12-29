@@ -434,6 +434,17 @@ describe('Compress', function () {
     expect(payload).toEqual(ndjsonPayload)
   })
 
+  if (typeof CompressionStream === 'function') {
+    it('should reject when reading the compressed blob fails', async () => {
+      const error = new DOMException('Read failed', 'NotReadableError')
+      spyOn(Response.prototype, 'blob').and.rejectWith(error)
+
+      await expectAsync(
+        compressPayload({ payload: 'test', headers: {} })
+      ).toBeRejectedWith(error)
+    })
+  }
+
   it('should not compress payload if beacon inspection is enabled', async () => {
     spyOnFunction(utils, 'isBeaconInspectionEnabled').and.returnValue(true)
 
